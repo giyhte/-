@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="620" viewBox="0 0 1600 620">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#020812"/>
+      <stop offset=".48" stop-color="#0a2538"/>
+      <stop offset="1" stop-color="#071018"/>
+    </linearGradient>
+    <radialGradient id="pulse" cx="70%" cy="42%" r="58%">
+      <stop stop-color="#77dcff" stop-opacity=".48"/>
+      <stop offset=".46" stop-color="#77dcff" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#77dcff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gold" cx="24%" cy="74%" r="40%">
+      <stop stop-color="#ffe879" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#ffe879" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#9be8ff" stroke-opacity=".055"/>
+      <circle cx="0" cy="0" r="1.4" fill="#9be8ff" fill-opacity=".11"/>
+    </pattern>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity=".42"/>
+    </filter>
+  </defs>
+  <rect width="1600" height="620" fill="url(#bg)"/>
+  <rect width="1600" height="620" fill="url(#grid)"/>
+  <rect width="1600" height="620" fill="url(#pulse)"/>
+  <rect width="1600" height="620" fill="url(#gold)"/>
+
+  <g opacity=".18" stroke="#b6edff" stroke-width="2" fill="none">
+    <path d="M-40 448 C175 344 337 472 548 382 S934 212 1282 292 S1510 332 1640 260"/>
+    <path d="M-20 536 C270 418 458 612 710 460 S1110 368 1620 406"/>
+    <path d="M170 -20 L1420 640 M455 -20 L1600 515 M-60 230 L955 650"/>
+  </g>
+
+  <g transform="translate(955 98)" filter="url(#softGlow)">
+    <circle cx="252" cy="208" r="178" fill="none" stroke="#78dcff" stroke-opacity=".55" stroke-width="4"/>
+    <circle cx="252" cy="208" r="88" fill="none" stroke="#94ffd3" stroke-opacity=".42" stroke-width="3"/>
+    <path d="M252 208 L520 70" stroke="#78dcff" stroke-width="8" stroke-linecap="round" opacity=".55"/>
+    <path d="M252 208 L105 390" stroke="#94ffd3" stroke-width="5" stroke-linecap="round" opacity=".5"/>
+    <path d="M242 34 L286 170 L428 190 L313 273 L348 412 L252 339 L156 412 L191 273 L76 190 L218 170Z" fill="#78dcff" opacity=".12"/>
+    <path d="M252 96 L282 188 L378 203 L302 260 L326 354 L252 304 L178 354 L202 260 L126 203 L222 188Z" fill="none" stroke="#e2f8ff" stroke-width="7" stroke-opacity=".62"/>
+  </g>
+
+  <g transform="translate(84 78)" filter="url(#shadow)">
+    <rect width="735" height="390" rx="42" fill="#061723" fill-opacity=".74" stroke="#78dcff" stroke-opacity=".34"/>
+    <path d="M54 112 h210" stroke="#78dcff" stroke-width="7" stroke-linecap="round" opacity=".9"/>
+    <path d="M54 132 h86" stroke="#94ffd3" stroke-width="4" stroke-linecap="round" opacity=".75"/>
+    <text x="54" y="88" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="900" fill="#78dcff" letter-spacing="7">TACTICAL ACCESS</text>
+    <text x="54" y="190" font-family="Segoe UI, Arial, sans-serif" font-size="96" font-weight="950" fill="#eaf8ff" letter-spacing="13">OSM</text>
+    <text x="58" y="252" font-family="Segoe UI, Arial, sans-serif" font-size="43" font-weight="900" fill="#a7eaff" letter-spacing="7">FRONTLINE COMMAND</text>
+    <text x="60" y="309" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#b9d3e2">Browser license portal - demo - full library</text>
+    <g transform="translate(54 330)">
+      <rect width="184" height="54" rx="18" fill="#123d5c" stroke="#78dcff" stroke-opacity=".7"/>
+      <text x="28" y="36" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="900" fill="#eaf8ff">LICENSE</text>
+      <rect x="205" width="184" height="54" rx="18" fill="#0f3a31" stroke="#94ffd3" stroke-opacity=".7"/>
+      <text x="238" y="36" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="900" fill="#eaf8ff">LIBRARY</text>
+      <rect x="410" width="150" height="54" rx="18" fill="#453814" stroke="#ffe879" stroke-opacity=".72"/>
+      <text x="460" y="36" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="900" fill="#fff1a6">PLAY</text>
+    </g>
+  </g>
+
+  <g transform="translate(1060 438)" opacity=".92">
+    <path d="M-8 44 C78 2 150 16 226 -16 S394 -60 516 -8" stroke="#78dcff" stroke-width="8" stroke-linecap="round" fill="none" opacity=".54"/>
+    <path d="M44 20 L104 6 L92 44 Z" fill="#ff7c87"/>
+    <path d="M210 -10 L286 -26 L267 23 Z" fill="#ffe879"/>
+    <path d="M388 -24 L468 -45 L445 12 Z" fill="#94ffd3"/>
+  </g>
+</svg>

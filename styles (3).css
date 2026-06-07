@@ -1,0 +1,617 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>OSM Frontline Command</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="./styles.css?v=20260605-05">
+  <script>
+    (function () {
+      function isOrientationLockError(reason) {
+        var message = String((reason && reason.message) || reason || "");
+        var name = String((reason && reason.name) || "");
+        return name === "NotSupportedError" || message.indexOf("orientation.lock") !== -1 || message.indexOf("screen.orientation.lock") !== -1;
+      }
+      window.addEventListener("unhandledrejection", function (event) {
+        if (isOrientationLockError(event.reason)) event.preventDefault();
+      });
+      try {
+        var orientation = window.screen && window.screen.orientation;
+        if (orientation && typeof orientation.lock === "function" && !orientation.__osmSafeLock) {
+          var rawLock = orientation.lock.bind(orientation);
+          orientation.lock = function () {
+            try {
+              return Promise.resolve(rawLock.apply(null, arguments)).catch(function () {});
+            } catch (_) {
+              return Promise.resolve();
+            }
+          };
+          orientation.__osmSafeLock = true;
+        }
+      } catch (_) {}
+    }());
+  </script></head>
+<body>
+  <audio id="shahedSound" data-src="./shahed-sound.mp3" preload="none"></audio>
+  <audio id="hitSound" data-src="./hit-sound.mp3" preload="none"></audio>
+  <div class="app preboot">
+    <header class="topbar">
+      <h1>OSM Frontline Command</h1>
+      <div class="topbar-controls">
+        <div id="playerProfileChip" class="player-profile-chip" title="&#1055;&#1088;&#1086;&#1092;&#1080;&#1083;&#1100; &#1080;&#1075;&#1088;&#1086;&#1082;&#1072;">
+          <span id="playerProfileAvatar" class="player-profile-avatar">?</span>
+          <span id="playerProfileName" class="player-profile-name">Itch Player</span>
+        </div>
+        <button id="menuBtn" class="topbar-btn" type="button">Меню</button>
+        <div class="day-chip">День: <span id="dayValue">1</span> <span id="phaseValue" class="phase-chip">День</span></div>
+        <div class="speed-toggle" id="speedToggle">          <button class="speed-btn active" type="button" data-speed="25">x25</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="map-shell">
+      <div id="map"></div>
+      <div id="victoryScore" class="victory-score">
+        <span class="score-side score-rf">RF</span>
+        <div class="score-center">
+          <b id="rfScoreValue">0</b>
+          <span class="score-divider">:</span>
+          <b id="uaScoreValue">0</b>
+          <small id="matchTimeLeft" class="score-time">30:00</small>
+          <i id="rfScoreFill" class="score-fill score-fill-rf"></i>
+          <i id="uaScoreFill" class="score-fill score-fill-ua"></i>
+        </div>
+        <span class="score-side score-ua">УКР</span>
+      </div>      <div id="fpsCounter" class="fps-counter">FPS --</div>
+      <div id="phaseNotice" class="phase-notice hidden">Ночь настала</div>
+      <div id="bootSplash" class="boot-splash">
+        <div class="boot-card">
+          <div class="boot-logo" aria-label="OSM Frontline Command">
+            <span>O</span><span>S</span><span>M</span>
+          </div>
+          <strong class="boot-title">Frontline Command</strong>
+          <div class="boot-scan" aria-hidden="true"></div>
+          <span id="bootStatus">Подготовка тактической карты...</span>
+        </div>
+      </div>
+      <div id="startMenu" class="start-menu hidden">
+        <div id="menuPlayerProfileChip" class="player-profile-chip menu-player-profile-chip" title="&#1055;&#1088;&#1086;&#1092;&#1080;&#1083;&#1100; &#1080;&#1075;&#1088;&#1086;&#1082;&#1072;">
+          <span id="menuPlayerProfileAvatar" class="player-profile-avatar">?</span>
+          <span id="menuPlayerProfileName" class="player-profile-name">Itch Player</span>
+        </div>
+        <div class="menu-atmosphere" aria-hidden="true">
+          <div class="menu-noise"></div>
+          <div class="menu-grid"></div>
+          <div class="menu-drone drone-a"><img id="menuDroneShahedA" src="./shahed-red.png" alt=""></div>
+          <div class="menu-drone drone-b"><img id="menuDroneMolnya" src="./molnya-red.png" alt=""></div>
+          <div class="menu-drone drone-c"><img id="menuDroneShahedC" src="./shahed-red.png" alt=""></div>
+          <div class="menu-drone drone-d"><img id="menuDroneKalibr" src="" alt=""></div>
+          <div class="menu-trail trail-a"></div>
+          <div class="menu-trail trail-b"></div>
+          <div class="menu-trail trail-c"></div>
+          <div class="menu-trail trail-d"></div>
+        </div>
+        <div class="start-card">
+          <div class="start-badge">&#1042;&#1077;&#1088;&#1089;&#1080;&#1103;: &#1087;&#1086;&#1083;&#1085;&#1072;&#1103;</div>
+          <h2>OSM Frontline Command</h2>
+          <p>Серая оперативная сетка, ПВО «Стрела» и волны ударных дронов по украинским городам.</p>
+<div class="save-card">
+            <span class="save-label">Автосохранение</span>
+            <strong id="saveStatusTitle">Отсуствует</strong>
+            <span id="saveStatusMeta"></span>
+          </div>
+          <div class="start-actions">
+            <button id="continueGameBtn" class="start-btn continue-btn" type="button">Продолжить</button>
+            <button id="newGameBtn" class="start-btn" type="button">Новая игра</button>
+            <button id="sandboxGameBtn" class="start-btn sandbox-btn" type="button">Песочница</button>
+            <button id="onlineGameBtn" class="start-btn online-btn" type="button">Онлайн</button>
+            <button id="optionsBtn" class="ghost-btn" type="button">Опции</button>
+          </div>
+          <div id="optionsPanel" class="options-panel hidden">
+            <div class="options-head">
+              <strong>Опции</strong>
+              <button id="closeOptionsBtn" class="ghost-btn small-btn" type="button">Закрыть</button>
+            </div>
+            <p class="options-copy">Автосохранение идёт в localStorage, так что продолжение будет доступно и после перезагрузки страницы на itch.io.</p>
+            <div class="options-group">
+              <span class="options-label">Стартовая скорость</span>
+              <div id="menuSpeedToggle" class="menu-speed-toggle">                <button class="menu-speed-btn active" type="button" data-speed="25">x25</button>
+              </div>
+            </div>
+            <div class="options-group">
+              <span class="options-label">Громкость звуков</span>
+              <div class="music-volume-row">
+                <input id="menuMusicVolume" class="music-volume-slider" type="range" min="0" max="100" step="1" value="42">
+                <span id="menuMusicVolumeValue" class="music-volume-value">42%</span>
+              </div>
+            </div>
+            <div class="options-actions">
+              <button id="deleteSaveBtn" class="ghost-btn danger-btn" type="button">Стереть сохранения</button>
+            </div>
+          </div>
+        </div>
+        <div id="supportThanksModal" class="support-thanks-modal" role="dialog" aria-modal="true" aria-labelledby="supportThanksTitle">
+          <div class="support-thanks-card">
+            <button id="supportThanksXBtn" class="support-thanks-x" type="button" aria-label="Закрыть онлайн">&times;</button>
+            <span class="support-thanks-kicker">OSM Simulator</span>
+            <h3 id="supportThanksTitle">Patch v1.40</h3>
+            <p>Это одно из самых крупных обновлений игры. Мы начали переход к полноценной системе сторон: теперь OSM Simulator становится не просто игрой за оборону, а тактическим симулятором с возможностью играть за разные стороны.</p>
+            <p>Обновление расширяет основу игры: теперь важны не только ПВО и ракеты, но и производство, доставка, выбор стороны, разведка, авиация и управление всей системой.</p>
+            <div class="update-log" aria-label="Лог обновлений">
+              <div class="update-log-head">
+                <span>Лог обновлений</span>
+                <strong>Patch v1.40</strong>
+              </div>
+              <ul>
+                <li>Добавлена система сторон: теперь можно играть не только за Украину, но и за РФ.</li>
+                <li>Добавлена игра за РФ: управление пусковыми зонами, производство, доставка и запуск дронов/ракет по целям.</li>
+                <li>За РФ можно производить Shahed, Molnya, BM-35, Kalibr и Iskander-M, а запуск выполняется через меню конкретной пусковой зоны.</li>
+                <li>Добавлена производственная зона РФ: техника и ракеты сначала производятся, потом доставляются на нужную пусковую или С-300.</li>
+                <li>Добавлена логистика с новой иконкой машины доставки.</li>
+                <li>Добавлены С-300 за РФ: оборона территории, боекомплект, перемещение, подготовка и работа по украинским целям.</li>
+                <li>Iskander-M теперь связан с С-300 и требует подготовки перед пуском.</li>
+                <li>В песочнице добавлено переключение сторон через TAB.</li>
+                <li>Исправлены баги, когда после переключения сторон оставались видимыми чужие объекты, например С-300.</li>
+                <li>Добавлена клавиша F: выбери юнит и нажми F, чтобы камера плавно следила за ним.</li>
+                <li>Улучшено мобильное управление для новых механик: маршруты, выбор целей и управление авиацией стали удобнее.</li>
+                <li>Улучшена авиация: исправлены проблемы с запуском самолётов, управлением и назначением целей.</li>
+                <li>Улучшено отображение авиации: модели самолётов и вертолётов стали визуально чётче на карте и в меню.</li>
+                <li>Улучшен ИИ Украины в режиме игры за РФ: бот может использовать авиацию, реагировать на угрозы и оборонять города.</li>
+                <li>Добавлен звук сбития: если камера рядом с шахедом или ракетой, при поражении цели проигрывается отдельный эффект.</li>
+                <li>Исправлена загрузка звуков на телефонах и itch.io: звуки подгружаются аккуратнее и не стартуют в меню без цели.</li>
+                <li>HP-полоски воздушных целей снова видны на нормальном приближении, но скрываются на дальнем масштабе для оптимизации.</li>
+                <li>Пофикшены баги с интерфейсом, видимостью объектов, переключением сторон, текстами, логикой пусковых зон и отображением техники.</li>
+              </ul>
+            </div>
+            <button id="supportThanksCloseBtn" class="start-btn support-thanks-btn" type="button">Продолжить</button>
+          </div>
+        </div>
+        <a id="telegramChannelLink" class="telegram-channel-link" href="https://t.me/osmsimulator" target="_blank" rel="noopener noreferrer" aria-label="Telegram @osmsimulator">
+          <span class="telegram-icon" aria-hidden="true">✈</span>
+          <span class="telegram-label">@osmsimulator</span>
+        </a>
+      </div>
+      <div id="onlinePanel" class="online-panel hidden" role="dialog" aria-modal="true" aria-labelledby="onlineTitle">
+        <div class="online-layout">
+          <div class="online-card">
+            <div class="online-head">
+              <div>
+                <span class="support-thanks-kicker">OSM Online</span>
+                <h3 id="onlineTitle">Онлайн</h3>
+              </div>
+              <button id="onlineCloseBtn" class="support-thanks-x" type="button" aria-label="Закрыть онлайн">&times;</button>
+            </div>
+            <p class="online-copy">Создай лобби или присоединись по коду. Справа видно открытые комнаты онлайн.</p>
+            <label class="online-field online-server-field">
+              <span>Сервер</span>
+              <input id="onlineServerInput" type="text" value="ws://localhost:8787" autocomplete="off">
+            </label>
+            <label class="online-field">
+              <span>Имя</span>
+              <input id="onlineNameInput" type="text" value="Itch Player" maxlength="24" autocomplete="nickname" readonly disabled>
+            </label>
+            <div class="online-row">
+              <button id="onlineCreateBtn" class="start-btn" type="button">Создать лобби</button>
+            </div>
+            <div class="online-row online-join-row">
+              <input id="onlineRoomInput" type="text" placeholder="Код комнаты" maxlength="8" autocomplete="off">
+              <button id="onlineJoinBtn" class="ghost-btn" type="button">Войти</button>
+            </div>
+            <section class="online-settings-box" aria-label="&#1053;&#1072;&#1089;&#1090;&#1088;&#1086;&#1081;&#1082;&#1080; &#1086;&#1085;&#1083;&#1072;&#1081;&#1085; &#1084;&#1072;&#1090;&#1095;&#1072;">
+              <label><span>&#1057;&#1083;&#1086;&#1078;&#1085;&#1086;&#1089;&#1090;&#1100;</span><select id="onlineDifficultySelect"><option value="easy">&#1051;&#1105;&#1075;&#1082;&#1072;&#1103; &middot; 5000</option><option value="medium">&#1057;&#1088;&#1077;&#1076;&#1085;&#1103;&#1103; &middot; 3500</option><option value="hard">&#1058;&#1103;&#1078;&#1105;&#1083;&#1072;&#1103; &middot; 1500</option></select></label>
+              <label><span>&#1042;&#1088;&#1077;&#1084;&#1103;</span><select id="onlineDurationSelect"><option value="30">30 &#1084;&#1080;&#1085;</option><option value="60">60 &#1084;&#1080;&#1085;</option><option value="120">120 &#1084;&#1080;&#1085;</option></select></label>
+              <small id="onlineSettingsHint">&#1061;&#1086;&#1089;&#1090; &#1084;&#1086;&#1078;&#1077;&#1090; &#1084;&#1077;&#1085;&#1103;&#1090;&#1100; &#1085;&#1072;&#1089;&#1090;&#1088;&#1086;&#1081;&#1082;&#1080; &#1076;&#1086; &#1089;&#1090;&#1072;&#1088;&#1090;&#1072;.</small>
+            </section>
+            <div class="online-room-box">
+              <span>Комната</span>
+              <strong id="onlineRoomCode">-</strong>
+              <small id="onlineStatus">Не подключено</small>
+              <button id="onlineCopyBtn" class="ghost-btn online-copy-btn" type="button">Скопировать код</button>
+            </div>
+            <button id="onlineStartBtn" class="start-btn online-start-btn" type="button" disabled>Старт 1 на 1</button>
+            <section class="online-chat online-lobby-chat" aria-label="&#1054;&#1085;&#1083;&#1072;&#1081;&#1085; &#1095;&#1072;&#1090;">
+              <div class="online-chat-head">
+                <span>&#1063;&#1072;&#1090; &#1082;&#1086;&#1084;&#1085;&#1072;&#1090;&#1099;</span>
+                <small>Enter - &#1086;&#1090;&#1087;&#1088;&#1072;&#1074;&#1080;&#1090;&#1100;</small>
+              </div>
+              <div id="onlineChatLog" class="online-chat-log" aria-live="polite"></div>
+              <form id="onlineChatForm" class="online-chat-form">
+                <input id="onlineChatInput" type="text" maxlength="220" placeholder="&#1053;&#1072;&#1087;&#1080;&#1089;&#1072;&#1090;&#1100; &#1089;&#1086;&#1086;&#1073;&#1097;&#1077;&#1085;&#1080;&#1077;..." autocomplete="off">
+                <button id="onlineChatSendBtn" class="ghost-btn" type="submit">&#1054;&#1090;&#1087;&#1088;&#1072;&#1074;&#1080;&#1090;&#1100;</button>
+              </form>
+            </section>
+          </div>
+          <aside class="online-lobbies" aria-label="Список лобби онлайн">
+            <div class="online-lobbies-head">
+              <div>
+                <span class="support-thanks-kicker">Лобби</span>
+                <strong>Игроки онлайн</strong>
+              </div>
+              <button id="onlineRefreshBtn" class="ghost-btn online-refresh-btn" type="button">Обновить</button>
+            </div>
+            <div id="onlineLobbyList" class="online-lobby-list">
+              <span class="online-lobby-empty">Пока нет открытых комнат</span>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <div id="onlineGameChat" class="online-game-chat hidden" aria-label="&#1054;&#1085;&#1083;&#1072;&#1081;&#1085; &#1095;&#1072;&#1090; &#1084;&#1072;&#1090;&#1095;&#1072;">
+        <button id="onlineGameChatToggle" class="online-game-chat-toggle" type="button">&#1063;&#1072;&#1090;</button>
+        <div id="onlineGameChatBody" class="online-game-chat-body">
+          <div id="onlineGameChatLog" class="online-chat-log" aria-live="polite"></div>
+          <form id="onlineGameChatForm" class="online-chat-form">
+            <input id="onlineGameChatInput" type="text" maxlength="220" placeholder="&#1057;&#1086;&#1086;&#1073;&#1097;&#1077;&#1085;&#1080;&#1077;..." autocomplete="off">
+            <button class="ghost-btn" type="submit">&#1054;&#1090;&#1087;&#1088;.</button>
+          </form>
+        </div>
+      </div>
+      <div id="prestartLoading" class="prestart-loading hidden">
+        <div class="prestart-loading-card">
+          <strong>Подготовка новой игры</strong>
+          <span>Загрузка карты и проверка систем...</span>
+          <i></i>
+        </div>
+      </div>
+      <div id="prestartPanel" class="prestart-panel prestart-modal hidden">
+        <div class="prestart-head">
+          <strong>Настройки новой игры</strong>
+          <span>Выбери сложность и длительность перед стартом.</span>
+        </div>
+        <div class="difficulty-card">
+          <span class="save-label">Сложность</span>
+          <div id="difficultyToggle" class="difficulty-toggle">
+            <button class="difficulty-btn" type="button" data-difficulty="easy">Легкая <b>5 000</b></button>
+            <button class="difficulty-btn" type="button" data-difficulty="normal">Средняя <b>3 500</b></button>
+            <button class="difficulty-btn active" type="button" data-difficulty="hard">Тяжелая <b>1 500</b></button>
+          </div>
+        </div>
+        <div class="duration-card">
+          <span class="save-label">Длительность матча</span>
+          <div id="durationToggle" class="duration-toggle">
+            <button class="duration-btn active" type="button" data-duration="30">30 мин</button>
+            <button class="duration-btn" type="button" data-duration="60">60 мин</button>
+            <button class="duration-btn" type="button" data-duration="120">120 мин</button>
+          </div>
+        </div>
+        <div class="prestart-actions">
+          <button id="prestartStartBtn" class="start-btn" type="button">Создать игру</button>
+          <button id="prestartBackBtn" class="ghost-btn" type="button">Назад</button>
+        </div>
+      </div>
+      <section class="panel panel-left panel-shop">
+        <h2>Магазин</h2>
+        <div class="balance-row">Валюта: <span id="moneyValue">0</span></div>
+        <div class="shop-section">
+          <button class="shop-section-head" type="button" aria-expanded="false">
+            <span class="shop-section-kicker">Раздел 1</span>
+            <strong>Мобильные группы</strong>
+          </button>
+          <div class="shop-section-body">
+            <div class="shop-card">
+              <img id="shopPvoImage" class="shop-pvo-image" src="./mobile-group.png" alt="Мобильная группа" onerror="this.onerror=null;this.src='./mobile-group.png';">
+              <div class="shop-meta">
+                <strong>Мобильная группа ПВО</strong>
+                <span>Радиус: 6000м</span>
+                <span>БК: 2500</span>
+                <span>Шансы: Shahed 22% · Molnya 50% · Kalibr 0%</span>
+              </div>
+              <button id="buyPvoBtn" class="action-btn" type="button">Купить мобильную группу (80)</button>
+            </div>
+            <div class="shop-card">
+              <img id="shopRebImage" class="shop-bm30-image reb-shop-image" src="./reb.png" alt="РЭБ">
+              <div class="shop-meta">
+                <strong>Система РЭБ</strong>
+                <span>Радиус: 35000м</span>
+                <span>БК: —</span>
+                <span>Шансы: Shahed 30% сбой курса · Molnya 30% ослепление</span>
+              </div>
+              <button id="buyRebBtn" class="action-btn reb-btn" type="button">Купить РЭБ (200)</button>
+            </div>
+          </div>
+        </div>
+        <div class="shop-section">
+          <button class="shop-section-head" type="button" aria-expanded="false">
+            <span class="shop-section-kicker">Раздел 2</span>
+            <strong>&#1048;&#1085;&#1092;&#1088;&#1072;&#1089;&#1090;&#1088;&#1091;&#1082;&#1090;&#1091;&#1088;&#1072;</strong>
+          </button>
+          <div class="shop-section-body">
+            <div class="shop-card">
+              <img id="shopAesImage" class="shop-bm30-image aes-shop-image" src="./aes.png" alt="АЭС">
+              <div class="shop-meta">
+                <strong>АЭС</strong>
+                <span>Радиус: —</span>
+                <span>БК: —</span>
+                <span>Шансы: не сбивает цели (экономический объект)</span>
+              </div>
+              <button id="buyAesBtn" class="action-btn aes-btn" type="button">Купить АЭС (400)</button>
+            </div>
+            <div class="shop-card">
+              <div class="shop-airport-preview" aria-hidden="true">
+                <span></span>
+              </div>
+              <div class="shop-meta">
+                <strong>Полевой аэропорт</strong>
+                <span>Радиус посадки: 7600м</span>
+                <span>БК: покупка авиации на базе</span>
+                <span>Шансы: не сбивает цели</span>
+                <span>Цена: 600</span>
+              </div>
+              <button id="buyAirportBtn" class="action-btn airport-btn" type="button">Купить аэропорт (600)</button>
+            </div>
+          </div>
+        </div>
+        <div class="shop-section">
+          <button class="shop-section-head" type="button" aria-expanded="false">
+            <span class="shop-section-kicker">Раздел 3</span>
+            <strong>Ракетные комплексы</strong>
+          </button>
+          <div class="shop-section-body">
+            <div class="shop-card">
+              <img id="shopBm30Image" class="shop-pvo-image" src="./strela.png" alt="Стрела" onerror="this.onerror=null;this.src='./strela.png';">
+              <div class="shop-meta">
+                <strong>ПВО «Стрела»</strong>
+                <span>Радиус: 9000м</span>
+                <span>БК: 18</span>
+                <span>Шансы: Shahed 60% · Molnya 40% · Kalibr 52%</span>
+              </div>
+              <button id="buyBm30Btn" class="action-btn" type="button">Купить Стрела (260)</button>
+            </div>
+            <div class="shop-card">
+              <img id="shopPatriotImage" class="shop-bm30-image patriot-shop-image" src="./patriot.png" alt="Patriot" onerror="this.onerror=null;this.src='./patriot.png';">
+              <div class="shop-meta">
+                <strong>ПВО Patriot</strong>
+                <span>Радиус: 20000м</span>
+                <span>БК: 12 ракет</span>
+                <span>Шансы: Kalibr 40% · Shahed 0% · Molnya 0%</span>
+              </div>
+              <button id="buyPatriotBtn" class="action-btn patriot-btn" type="button">Купить Patriot (420)</button>
+            </div>
+          </div>
+        </div>
+        <div class="hint">Купленный юнит попадет в инвентарь справа.</div>
+      </section>
+
+      <section class="panel panel-right panel-inventory">
+        <h2>&#1048;&#1085;&#1074;&#1077;&#1085;&#1090;&#1072;&#1088;&#1100;</h2>
+        <div id="inventoryList" class="inventory-list"></div>
+        <div id="placementHint" class="hint">Выбери юнит для размещения на карте.</div>
+        <div id="selectedUnitPanel" class="selected-unit-panel hidden">
+          <div id="selectedUnitMeta" class="selected-unit-meta"></div>
+          <div id="su24StrikePanel" class="su24-strike-panel hidden">
+            <div class="su24-loadout-row">
+              <div class="su24-missile-card">
+                <img src="./stormshadow.png" alt="Storm Shadow">
+                <strong>Storm Shadow 1</strong>
+                <button id="su24AssignOneBtn" class="action-btn su24-assign-btn" type="button">Назначить</button>
+                <span id="su24TargetOneStatus">Цель не назначена</span>
+              </div>
+              <div class="su24-missile-card">
+                <img src="./stormshadow.png" alt="Storm Shadow">
+                <strong>Storm Shadow 2</strong>
+                <button id="su24AssignTwoBtn" class="action-btn su24-assign-btn" type="button">Назначить</button>
+                <span id="su24TargetTwoStatus">Цель не назначена</span>
+              </div>
+            </div>
+            <div class="su24-target-hint">&#1053;&#1072;&#1078;&#1084;&#1080; &laquo;&#1053;&#1072;&#1079;&#1085;&#1072;&#1095;&#1080;&#1090;&#1100;&raquo;, &#1087;&#1086;&#1090;&#1086;&#1084; &#1082;&#1083;&#1080;&#1082;/&#1090;&#1072;&#1087; &#1087;&#1086; &#1082;&#1072;&#1088;&#1090;&#1077; &#1074; &#1090;&#1086;&#1095;&#1082;&#1091; &#1091;&#1076;&#1072;&#1088;&#1072;.</div>
+            <button id="su24LaunchBtn" class="action-btn su24-btn" type="button">Пуск Storm Shadow</button>
+          </div>
+          <button id="reloadBm30Btn" class="action-btn reload-btn" type="button">Дозаправить</button>
+          <button id="reloadMigAmmoBtn" class="action-btn reload-btn hidden" type="button">Пополнить БК</button>
+          <button id="selectedSecondaryBtn" class="action-btn hidden" type="button">Взлет</button>
+        </div>
+      </section>
+
+      <section id="sandboxPanel" class="panel panel-sandbox hidden">
+        <div id="sandboxPanelHeader" class="panel-drag-header">
+          <h2>Песочница</h2>
+          <button id="sandboxPanelToggleBtn" class="panel-mini-btn" type="button" aria-label="Скрыть панель">-</button>
+        </div>
+        <div class="sandbox-grid">
+          <label class="sandbox-field">Тип
+            <select id="sandboxType">
+              <option value="shahed">Shahed</option>
+              <option value="bm35">БМ-35</option>
+              <option value="molnya1">Molnya-1</option>
+              <option value="kalibr">Калибр</option>
+              <option value="iskander">&#1048;&#1089;&#1082;&#1072;&#1085;&#1076;&#1077;&#1088;-&#1052;</option>
+            </select>
+          </label>
+          <label class="sandbox-field">Количество
+            <input id="sandboxCount" type="number" min="1" max="60" value="1">
+          </label>
+          <label class="sandbox-field">Точка пуска
+            <select id="sandboxLaunch"></select>
+          </label>
+          <label class="sandbox-field">Цель
+            <select id="sandboxTarget"></select>
+          </label>
+          <button id="sandboxLaunchBtn" class="action-btn sandbox-launch-btn" type="button">Запустить</button>
+        </div>
+      </section>
+
+      <section id="airportMenuPanel" class="panel panel-airport hidden">
+        <h2 id="airportMenuTitle">Аэропорт</h2>
+        <div class="airport-aircraft-preview">
+          <img id="airportMigImage" class="airport-mig-image" src="./mig29.png" alt="MiG-29" onerror="this.onerror=null;this.src='./mig29.png';">
+          <img id="airportMi8Image" class="airport-mig-image airport-mi8-image" src="./mi8.png" alt="Mi-8" onerror="this.onerror=null;this.src='./mi8.png';">
+          <img id="airportSu24Image" class="airport-mig-image airport-su24-image" src="./su24m.png" alt="Su-24M" onerror="this.onerror=null;this.src='./su24m.png';">
+        </div>
+        <div id="airportMenuInfo" class="shop-meta airport-menu-info"></div>
+        <div class="airport-menu-actions">
+          <div class="airport-action-section">
+            <span>Покупка авиации</span>
+            <button id="airportBuyMigBtn" class="action-btn mig-btn" type="button">Купить MiG-29 (650)</button>
+            <button id="airportBuyMi8Btn" class="action-btn mig-btn" type="button">Купить Mi-8 (450)</button>
+            <button id="airportBuySu24Btn" class="action-btn su24-btn" type="button">Купить Su-24M (700)</button>
+          </div>
+          <div class="airport-action-section">
+            <span>Склад ракет</span>
+            <button id="airportBuyStormBtn" class="action-btn su24-btn" type="button">Произвести Storm Shadow (80)</button>
+          </div>
+          <button id="airportMenuCloseBtn" class="action-btn" type="button">Закрыть</button>
+        </div>
+      </section>
+
+      <section id="karayelMenuPanel" class="panel panel-airport panel-karayel hidden">
+        <h2 id="karayelMenuTitle">Пункт разведки</h2>
+        <div class="airport-aircraft-preview karayel-preview">
+          <img id="karayelMenuImage" class="airport-mig-image karayel-menu-image" src="./karayel.png" alt="Karayel" onerror="this.onerror=null;this.src='./karayel.png';">
+        </div>
+        <div id="karayelMenuInfo" class="shop-meta airport-menu-info"></div>
+        <div class="airport-menu-actions">
+          <button id="karayelProduceBtn" class="action-btn" type="button">Произвести Karayel (50)</button>
+          <button id="karayelDeployBtn" class="action-btn" type="button">Развернуть 1 Karayel</button>
+          <button id="karayelDeployAllBtn" class="action-btn" type="button">Развернуть все</button>
+          <button id="karayelMenuCloseBtn" class="action-btn" type="button">Закрыть</button>
+        </div>
+      </section>
+
+
+      <section id="factoryPanel" class="panel panel-airport panel-factory hidden">
+        <h2 id="factoryTitle">Военный завод</h2>
+        <div id="factoryInfo" class="shop-meta airport-menu-info"></div>
+        <div class="factory-grid">
+          <button class="factory-card factory-produce-btn" type="button" data-factory-card="mig29" data-factory-item="mig29">
+            <img src="./mig29.png" alt="MiG-29" onerror="this.onerror=null;this.src='./mig29.png';">
+            <span class="factory-card-meta"><strong>MiG-29</strong><span class="factory-price">650</span></span>
+            <span class="factory-stock" data-factory-stock="mig29">&#1057;&#1082;&#1083;&#1072;&#1076;: 0</span>
+          </button>
+          <button class="factory-card factory-produce-btn" type="button" data-factory-card="mi8" data-factory-item="mi8">
+            <img src="./mi8.png" alt="Mi-8" onerror="this.onerror=null;this.src='./mi8.png';">
+            <span class="factory-card-meta"><strong>Mi-8</strong><span class="factory-price">450</span></span>
+            <span class="factory-stock" data-factory-stock="mi8">&#1057;&#1082;&#1083;&#1072;&#1076;: 0</span>
+          </button>
+          <button class="factory-card factory-produce-btn" type="button" data-factory-card="su24m" data-factory-item="su24m">
+            <img src="./su24m.png" alt="Su-24M" onerror="this.onerror=null;this.src='./su24m.png';">
+            <span class="factory-card-meta"><strong>Su-24M</strong><span class="factory-price">700</span></span>
+            <span class="factory-stock" data-factory-stock="su24m">&#1057;&#1082;&#1083;&#1072;&#1076;: 0</span>
+          </button>
+          <button class="factory-card factory-produce-btn" type="button" data-factory-card="karayel" data-factory-item="karayel">
+            <img src="./karayel.png" alt="Karayel" onerror="this.onerror=null;this.src='./karayel.png';">
+            <span class="factory-card-meta"><strong>Karayel</strong><span class="factory-price">50</span></span>
+            <span class="factory-stock" data-factory-stock="karayel">&#1057;&#1082;&#1083;&#1072;&#1076;: 0</span>
+          </button>
+          <button class="factory-card factory-produce-btn" type="button" data-factory-card="stormshadow" data-factory-item="stormshadow">
+            <img src="./stormshadow.png" alt="Storm Shadow" onerror="this.onerror=null;this.src='./stormshadow.png';">
+            <span class="factory-card-meta"><strong>Storm Shadow</strong><span class="factory-price">80</span></span>
+            <span class="factory-stock" data-factory-stock="stormshadow">&#1057;&#1082;&#1083;&#1072;&#1076;: 0</span>
+          </button>
+        </div>
+        <div class="airport-section factory-delivery-section">
+          <strong>&#1044;&#1086;&#1089;&#1090;&#1072;&#1074;&#1082;&#1072;</strong>
+          <label class="sandbox-field">&#1063;&#1090;&#1086; &#1076;&#1086;&#1089;&#1090;&#1072;&#1074;&#1080;&#1090;&#1100;
+            <select id="factoryDeliveryItem"></select>
+          </label>
+          <label class="sandbox-field">&#1050;&#1091;&#1076;&#1072; &#1076;&#1086;&#1089;&#1090;&#1072;&#1074;&#1080;&#1090;&#1100;
+            <select id="factoryDeliveryTarget"></select>
+          </label>
+          <label class="sandbox-field">&#1050;&#1086;&#1083;&#1080;&#1095;&#1077;&#1089;&#1090;&#1074;&#1086;
+            <input id="factoryDeliveryQty" type="number" min="1" max="1" value="1" inputmode="numeric">
+          </label>
+          <button id="factoryDeliverBtn" class="action-btn" type="button">&#1044;&#1086;&#1089;&#1090;&#1072;&#1074;&#1080;&#1090;&#1100; (40 &#1089;&#1077;&#1082;)</button>
+        </div>
+        <button id="factoryCloseBtn" class="action-btn" type="button">Закрыть</button>
+      </section>
+
+      <section id="rfShopPanel" class="panel panel-left panel-rf-shop hidden">
+        <h2>&#1052;&#1072;&#1075;&#1072;&#1079;&#1080;&#1085; &#1055;&#1042;&#1054; &#1056;&#1060;</h2>
+        <div class="balance-row">&#1054;&#1095;&#1082;&#1080; &#1056;&#1060;: <span id="rfMoneyValue">0</span></div>
+        <div class="shop-card rf-shop-card">
+          <img class="shop-bm30-image rf-s300-shop-image" src="./s300.png" alt="S-300">
+          <div class="shop-meta">
+            <strong>S-300</strong>
+            <span>&#1056;&#1072;&#1076;&#1080;&#1091;&#1089;: 120000&#1084;</span>
+            <span>&#1041;&#1050;: 6</span>
+            <span>&#1064;&#1072;&#1085;&#1089;&#1099;: Storm Shadow 62% &#183; Karayel 70%</span>
+          </div>
+          <button id="rfBuyS300Btn" class="action-btn" type="button">&#1050;&#1091;&#1087;&#1080;&#1090;&#1100; S-300 (320)</button>
+        </div>
+        <p class="hint">Купленный S-300 попадает в инвентарь справа. Нажми «Разместить» и поставь его кликом по карте.</p>
+      </section>
+
+            <section id="rfCommandPanel" class="panel panel-rf hidden">
+        <button id="rfPanelCloseBtn" class="panel-close" type="button" aria-label="&#1047;&#1072;&#1082;&#1088;&#1099;&#1090;&#1100;">&times;</button>
+        <h2 id="rfCommandTitle">&#1055;&#1088;&#1086;&#1080;&#1079;&#1074;&#1086;&#1076;&#1089;&#1090;&#1074;&#1077;&#1085;&#1085;&#1072;&#1103; &#1079;&#1086;&#1085;&#1072; &#1056;&#1060;</h2>
+        <div id="rfCommandInfo" class="rf-command-info"></div>
+        <div id="rfFactoryGrid" class="rf-factory-grid">
+          <button class="rf-unit-card rf-produce-btn" type="button" data-rf-card="shahed" data-rf-produce="shahed"><img src="./shahed-red.png" alt="Shahed"><strong>Shahed</strong><span>45</span><small data-rf-producing="shahed"></small></button>
+          <button class="rf-unit-card rf-produce-btn" type="button" data-rf-card="molnya1" data-rf-produce="molnya1"><img src="./molnya-red.png" alt="Molnya"><strong>Molnya</strong><span>55</span><small data-rf-producing="molnya1"></small></button>
+          <button class="rf-unit-card rf-produce-btn" type="button" data-rf-card="bm35" data-rf-produce="bm35"><img src="./bm35-red.png" alt="BM-35"><strong>BM-35</strong><span>60</span><small data-rf-producing="bm35"></small></button>
+          <button class="rf-unit-card rf-produce-btn" type="button" data-rf-card="kalibr" data-rf-produce="kalibr"><img src="./kalibr.svg" alt="Kalibr"><strong>Kalibr</strong><span>140</span><small data-rf-producing="kalibr"></small></button>
+          <button class="rf-unit-card rf-produce-btn" type="button" data-rf-card="iskander" data-rf-produce="iskander"><img src="./iskander.png" alt="Iskander-M"><strong>Iskander-M</strong><span>180</span><small data-rf-producing="iskander"></small></button>
+        </div>
+        <div id="rfDeliveryControls" class="rf-control-row">
+          <label class="sandbox-field">&#1063;&#1090;&#1086; &#1076;&#1086;&#1089;&#1090;&#1072;&#1074;&#1080;&#1090;&#1100;<select id="rfDeliveryItem"></select></label>
+          <label class="sandbox-field">&#1050;&#1091;&#1076;&#1072; &#1076;&#1086;&#1089;&#1090;&#1072;&#1074;&#1080;&#1090;&#1100;<select id="rfDeliveryTarget"></select></label>
+          <label class="sandbox-field">&#1050;&#1086;&#1083;&#1080;&#1095;&#1077;&#1089;&#1090;&#1074;&#1086;<input id="rfDeliveryQty" type="number" min="1" max="1" value="1" inputmode="numeric"></label>
+          <button id="rfDeliverBtn" class="action-btn rf-deliver-btn" type="button">&#1044;&#1086;&#1089;&#1090;&#1072;&#1074;&#1080;&#1090;&#1100;</button>
+        </div>
+      </section>
+
+      <section id="rfLaunchPanel" class="panel panel-rf panel-rf-launch hidden">
+        <button id="rfLaunchPanelCloseBtn" class="panel-close" type="button" aria-label="&#1047;&#1072;&#1082;&#1088;&#1099;&#1090;&#1100;">&times;</button>
+        <h2 id="rfLaunchTitle">&#1055;&#1091;&#1089;&#1082;&#1086;&#1074;&#1072;&#1103;</h2>
+        <div id="rfLaunchInfo" class="rf-command-info"></div>
+        <div id="rfLaunchControls" class="rf-control-row">
+          <label class="sandbox-field">&#1063;&#1090;&#1086; &#1079;&#1072;&#1087;&#1091;&#1089;&#1090;&#1080;&#1090;&#1100;<select id="rfLaunchItem"></select></label>
+          <button id="rfLaunchBtn" class="action-btn" type="button">&#1056;&#1072;&#1079;&#1074;&#1077;&#1088;&#1085;&#1091;&#1090;&#1100; 1</button>
+          <button id="rfDeployAllBtn" class="action-btn" type="button">&#1056;&#1072;&#1079;&#1074;&#1077;&#1088;&#1085;&#1091;&#1090;&#1100; &#1074;&#1089;&#1077;</button>
+        </div>
+        <div id="rfS300Controls" class="rf-control-row hidden">
+          <label class="sandbox-field">&#1062;&#1077;&#1083;&#1100; &#1073;&#1072;&#1083;&#1083;&#1080;&#1089;&#1090;&#1080;&#1082;&#1080;<select id="rfS300Target"></select></label>
+          <button id="rfS300MoveBtn" class="action-btn" type="button">&#1055;&#1077;&#1088;&#1077;&#1084;&#1077;&#1089;&#1090;&#1080;&#1090;&#1100; S-300</button>
+          <button id="rfS300PrepBtn" class="action-btn" type="button">&#1056;&#1077;&#1078;&#1080;&#1084; &#1087;&#1091;&#1089;&#1082;&#1072;</button>
+          <button id="rfS300LaunchBtn" class="action-btn" type="button">&#1055;&#1091;&#1089;&#1082; Iskander-M</button>
+        </div>
+        <p class="hint rf-hint">&#1055;&#1091;&#1089;&#1082; &#1076;&#1086;&#1089;&#1090;&#1091;&#1087;&#1077;&#1085; &#1090;&#1086;&#1083;&#1100;&#1082;&#1086; &#1080;&#1079; &#1086;&#1082;&#1085;&#1072; &#1082;&#1086;&#1085;&#1082;&#1088;&#1077;&#1090;&#1085;&#1086;&#1081; &#1087;&#1091;&#1089;&#1082;&#1086;&#1074;&#1086;&#1081;. Ctrl - &#1074;&#1099;&#1073;&#1088;&#1072;&#1090;&#1100; &#1085;&#1077;&#1089;&#1082;&#1086;&#1083;&#1100;&#1082;&#1086;, &#1055;&#1050;&#1052; - &#1084;&#1072;&#1088;&#1096;&#1088;&#1091;&#1090;.</p>
+      </section>
+      <section class="panel panel-bottom-left panel-events">
+        <h2>Разведка</h2>
+        <div id="eventFeed" class="event-feed"></div>
+      </section>
+
+      <section id="shahedInfoPanel" class="panel panel-bottom-right panel-info hidden">
+        <h2>Статистика Дрона</h2>
+        <div id="shahedInfoBody" class="info-body"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script charset="utf-8" src="./app.js?v=20260606-02"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
